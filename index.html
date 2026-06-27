@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Short-Answer Snapper</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Outfit:wght@400;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #0b1329; /* Deep cyber navy */
+            color: #f8fafc;
+            touch-action: manipulation;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .font-display {
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        .font-terminal {
+            font-family: 'Share Tech Mono', monospace;
+        }
+
+        /* --- Event Card Designs --- */
+        .ticket-card {
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+            position: relative;
+            overflow: hidden;
+            border: 3px solid #334155;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        /* Jagged ticket edge effect */
+        .ticket-jagged {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 10px;
+            background-image: radial-gradient(circle, transparent 4px, #1e293b 4px);
+            background-size: 20px 20px;
+            z-index: 10;
+        }
+        .jagged-left { left: -5px; }
+        .jagged-right { right: -5px; transform: rotate(180deg); }
+
+        /* --- Empty Target Slots --- */
+        .target-slot {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 60px;
+            height: 2.5rem;
+            border-bottom: 3px dashed #64748b;
+            margin: 0 4px;
+            transition: border-color 0.3s, background-color 0.3s;
+        }
+
+        .target-slot.active-slot {
+            border-color: #38bdf8; /* sky-400 */
+            background-color: rgba(56, 189, 248, 0.1);
+            border-radius: 6px;
+        }
+
+        /* --- Word Blocks & Buttons --- */
+        .snap-block {
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            border: 2px solid #475569;
+            color: #f1f5f9;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+            transition: transform 0.1s, border-color 0.2s, box-shadow 0.2s;
+            cursor: pointer;
+            user-select: none;
+            touch-action: manipulation;
+        }
+
+        .snap-block:active {
+            transform: scale(0.95);
+        }
+
+        /* Snapped block state */
+        .block-snapped {
+            background: #0ea5e9 !important; /* sky-500 */
+            border-color: #38bdf8 !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.4) !important;
+            animation: snapPop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        @keyframes snapPop {
+            0% { transform: scale(0.8); }
+            100% { transform: scale(1); }
+        }
+
+        /* Unified correct answer state */
+        .assembly-correct {
+            animation: successGlow 0.5s ease-out forwards;
+        }
+
+        @keyframes successGlow {
+            0% { border-color: #cbd5e1; }
+            100% { border-color: #10b981; background-color: rgba(16, 185, 129, 0.1); }
+        }
+
+        .assembly-correct .block-snapped {
+            background: #10b981 !important; /* emerald-500 */
+            border-color: #34d399 !important;
+            box-shadow: 0 0 15px rgba(16, 185, 129, 0.5) !important;
+        }
+
+        /* --- Flying Clone --- */
+        .flying-block {
+            position: fixed;
+            z-index: 100;
+            background: #0ea5e9;
+            border: 2px solid #38bdf8;
+            color: white;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            pointer-events: none;
+            transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+            margin: 0 !important;
+        }
+
+        /* --- Shaking and Feedback --- */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px) rotate(-1deg); }
+            40% { transform: translateX(8px) rotate(1deg); }
+            60% { transform: translateX(-8px) rotate(-1deg); }
+            80% { transform: translateX(8px) rotate(1deg); }
+        }
+        .shake-error {
+            animation: shake 0.4s ease-in-out;
+            border-color: #ef4444 !important; /* red-500 */
+        }
+
+        /* Sparkle particles */
+        .spark {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background-color: #10b981;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 50;
+            opacity: 0;
+        }
+        @keyframes burst {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+        }
+
+        /* Slide Transition for Levels */
+        .slide-stage {
+            transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.4s;
+        }
+        .slide-enter { transform: translateY(30px); opacity: 0; }
+
+        /* Replay prompt pulse */
+        @keyframes pulse-audio {
+            0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.4); }
+            70% { box-shadow: 0 0 0 12px rgba(56, 189, 248, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+        }
+        .audio-pulse {
+            animation: pulse-audio 1.5s infinite;
+        }
+
+    </style>
+</head>
+<body class="p-0 sm:p-4 flex items-center justify-center">
+
+    <!-- Mobile Device Frame Container -->
+    <div class="w-full h-full sm:h-[90vh] sm:max-w-md bg-slate-950 sm:rounded-[2.5rem] sm:border-[8px] sm:border-slate-800 shadow-2xl flex flex-col relative overflow-hidden">
+        
+        <!-- Header HUD -->
+        <header class="bg-slate-900 border-b border-slate-800 px-5 py-4 flex justify-between items-center shrink-0 z-30">
+            <div class="flex items-center gap-2.5 text-sky-400">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>
+                <h1 class="font-cyber font-bold text-sm tracking-wider uppercase">Answer Snapper</h1>
+            </div>
+            <div class="bg-slate-800 border border-slate-700 text-sky-400 text-xs px-3 py-1 rounded-full font-bold font-terminal" id="progress-tracker">
+                TICKET 1/6
+            </div>
+        </header>
+
+        <!-- Upper Half: Event Ticket / Memo Display (38%) -->
+        <section class="h-[38%] bg-slate-900/60 p-4 pb-2 flex items-center justify-center shrink-0 z-10 border-b border-slate-900 relative">
+            <div id="ticket-card" class="ticket-card rounded-2xl w-full max-w-xs flex flex-col p-4 bg-white relative h-32 sm:h-36 justify-center">
+                <!-- Jagged ticket cuts -->
+                <div class="ticket-jagged jagged-left"></div>
+                <div class="ticket-jagged jagged-right"></div>
+
+                <!-- Custom Header -->
+                <div class="border-b border-dashed border-slate-300 pb-1.5 mb-2 flex justify-between items-center z-10">
+                    <span id="ticket-category" class="text-[8px] font-terminal text-slate-400 uppercase tracking-widest font-bold">Admit One</span>
+                    <span id="ticket-meta" class="text-[8px] text-slate-400 font-mono font-medium">ROW K</span>
+                </div>
+
+                <!-- Main graphic details -->
+                <div class="text-center z-10 flex-1 flex flex-col justify-center">
+                    <h3 id="ticket-title" class="font-display text-slate-800 font-black text-lg sm:text-xl tracking-tight leading-tight">Love at Sunset</h3>
+                    <div class="mt-1 flex justify-center items-center gap-1.5">
+                        <span id="ticket-time" class="bg-sky-500 text-white font-bold text-xs px-2.5 py-1 rounded-md border border-sky-400/30">7:30 P.M.</span>
+                        <span id="ticket-day" class="text-[9px] text-slate-500 uppercase font-bold font-terminal mt-0.5">Monday</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Middle: Assembly Slot (Syntax Line) -->
+        <section class="bg-slate-900 px-4 py-4 shrink-0 z-20 border-b border-slate-800 flex flex-col gap-3">
+            
+            <div class="flex justify-between items-center px-1">
+                <!-- Dialogue Speaker -->
+                <div class="flex items-center gap-2">
+                    <div id="btn-replay" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center justify-center active:scale-95 transition-transform" title="Replay Question">
+                        <svg class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+                    </div>
+                    <span id="question-text" class="text-sm font-semibold text-slate-200">"Is the movie at 8:00?"</span>
+                </div>
+                <!-- Clean/Wipe button -->
+                <button id="btn-reset" class="text-slate-400 hover:text-rose-400 text-xs font-bold flex items-center gap-1 transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1H9a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    WIPE
+                </button>
+            </div>
+            
+            <!-- Assembly Slots -->
+            <div id="assembly-container" class="bg-slate-950/60 border-2 border-slate-800 rounded-2xl p-4 flex flex-wrap gap-1.5 items-center justify-center min-h-[64px] transition-colors duration-300">
+                <!-- Interactive snapped blocks build up here -->
+            </div>
+        </section>
+
+        <!-- Lower Half: Word Block Pool -->
+        <section class="flex-1 bg-slate-950 p-5 flex flex-col justify-end pb-8 relative z-20">
+            <p id="instruction-hint" class="text-center text-xs font-bold text-slate-500 uppercase tracking-widest mb-4 animate-pulse">
+                Tap words in grammatical order
+            </p>
+            
+            <div id="word-pool" class="flex flex-wrap justify-center gap-2.5 sm:gap-3 content-center flex-1 max-h-[180px]">
+                <!-- Scrambled blocks injected here -->
+            </div>
+        </section>
+
+        <!-- Completion Modal -->
+        <div id="end-modal" class="fixed inset-0 bg-slate-950/95 z-50 hidden flex-col items-center justify-center p-6 text-center backdrop-blur-sm">
+            <div class="bg-slate-900 border-2 border-sky-500 rounded-3xl p-8 max-w-sm w-full text-center shadow-[0_0_30px_rgba(56,189,248,0.3)] transform scale-95 transition-transform duration-300" id="modal-content">
+                <div class="text-7xl mb-4">🏆🎟️</div>
+                <h2 class="font-display text-3xl font-bold text-white mb-2">Grammar Calibrated!</h2>
+                <p class="text-slate-400 mb-8 text-sm leading-relaxed">Excellent work! You successfully constructed all positive and negative short answers in perfect order.</p>
+                <button onclick="location.reload()" class="w-full bg-sky-600 hover:bg-sky-500 text-white font-terminal font-bold py-4 rounded-xl transition-colors shadow-lg shadow-sky-600/30 text-lg uppercase tracking-widest active:scale-95">
+                    Start New Shift
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Particles Layer -->
+    <div id="particles-layer" class="absolute inset-0 pointer-events-none z-50"></div>
+
+    <!-- Start Overlay Screen -->
+    <div id="start-overlay" class="fixed inset-0 bg-slate-950/95 z-50 flex flex-col items-center justify-center p-6 backdrop-blur-sm text-center">
+        <div class="text-6xl mb-6">🎫💬</div>
+        <h1 class="font-display text-3xl font-bold text-white mb-4 tracking-widest uppercase">Short-Answer Snapper</h1>
+        <p class="text-slate-400 text-sm font-medium leading-relaxed mb-8 max-w-xs">
+            Review the event ticket or memo above, listen to the visitor's question, and <span class="text-sky-400 font-bold">snap the scattered blocks</span> together in perfect grammatical order to respond!
+        </p>
+        <button id="btn-start" class="w-full max-w-[250px] bg-sky-600 hover:bg-sky-500 text-white font-display font-bold py-4 rounded-2xl shadow-[0_0_20px_rgba(56,189,248,0.4)] transition-all active:scale-95 text-lg uppercase tracking-widest">
+            Begin Shift
+        </button>
+    </div>
+
+    <!-- --- STREAMING_CHUNK: Setup, Data, & Audio --- -->
+    <script>
+        // Game scenarios drawn directly from textbook Page 74 & Page 75
+        const snapperLevels = [
+            {
+                // Ticket: Love at Sunset
+                title: "Love at Sunset",
+                timeText: "7:30 P.M.",
+                dayText: "Saturday",
+                category: "Admit One",
+                bgGradient: "bg-amber-100 border-amber-300",
+                titleColor: "text-amber-900",
+                meta: "Theater 2",
+                question: "Is the movie at 8:00?",
+                correctSequence: ["No,", "it", "isn't."],
+                pool: [
+                    { text: "No,", type: "correct" },
+                    { text: "it", type: "correct" },
+                    { text: "isn't.", type: "correct" },
+                    { text: "Yes,", type: "trap" },
+                    { text: "is.", type: "trap" }
+                ],
+                spokenCorrect: "No, it isn't. It's at 7:30 p.m.",
+                hint: "The movie is at 7:30. Form negative: 'No, it isn't.'"
+            },
+            {
+                // Memo: The Meeting
+                title: "Employee Memo",
+                timeText: "11:00 A.M.",
+                dayText: "Monday",
+                category: "Notice Board",
+                bgGradient: "bg-slate-100 border-slate-300",
+                titleColor: "text-slate-800",
+                meta: "Dear Staff",
+                question: "Is the meeting at 12:00?",
+                correctSequence: ["No,", "it", "isn't."],
+                pool: [
+                    { text: "No,", type: "correct" },
+                    { text: "it", type: "correct" },
+                    { text: "isn't.", type: "correct" },
+                    { text: "Yes,", type: "trap" },
+                    { text: "is.", type: "trap" }
+                ],
+                spokenCorrect: "No, it isn't. It's at 11:00 a.m.",
+                hint: "The meeting is at 11:00. Form negative: 'No, it isn't.'"
+            },
+            {
+                // Flyer: Jam Club Party
+                title: "Party Tonight!",
+                timeText: "8:30 P.M.",
+                dayText: "Friday",
+                category: "Free Admission",
+                bgGradient: "bg-pink-100 border-pink-300",
+                titleColor: "text-pink-900",
+                meta: "The Jam Club",
+                question: "Is the party at 8:30?",
+                correctSequence: ["Yes,", "it", "is."],
+                pool: [
+                    { text: "Yes,", type: "correct" },
+                    { text: "it", type: "correct" },
+                    { text: "is.", type: "correct" },
+                    { text: "No,", type: "trap" },
+                    { text: "isn't.", type: "trap" }
+                ],
+                spokenCorrect: "Yes, it is. Have fun!",
+                hint: "The party is at 8:30. Form positive: 'Yes, it is.'"
+            },
+            {
+                // Ticket: City Lights Orchestra
+                title: "Orchestra",
+                timeText: "8:00 P.M.",
+                dayText: "July 19",
+                category: "City Lights",
+                bgGradient: "bg-indigo-100 border-indigo-300",
+                titleColor: "text-indigo-900",
+                meta: "Seat K32",
+                question: "Is the concert at 6:30?",
+                correctSequence: ["No,", "it", "isn't."],
+                pool: [
+                    { text: "No,", type: "correct" },
+                    { text: "it", type: "correct" },
+                    { text: "isn't.", type: "correct" },
+                    { text: "Yes,", type: "trap" },
+                    { text: "is.", type: "trap" }
+                ],
+                spokenCorrect: "No, it isn't. It's at 8:00 p.m.",
+                hint: "The concert is at 8:00. Form negative: 'No, it isn't.'"
+            },
+            {
+                // Dentist Card
+                title: "Appointment Card",
+                timeText: "3:30 P.M.",
+                dayText: "Sept 12",
+                category: "Medical Clinic",
+                bgGradient: "bg-emerald-100 border-emerald-300",
+                titleColor: "text-emerald-900",
+                meta: "Your Appt:",
+                question: "Is the appointment at 3:30?",
+                correctSequence: ["Yes,", "it", "is."],
+                pool: [
+                    { text: "Yes,", type: "correct" },
+                    { text: "it", type: "correct" },
+                    { text: "is.", type: "correct" },
+                    { text: "No,", type: "trap" },
+                    { text: "isn't.", type: "trap" }
+                ],
+                spokenCorrect: "Yes, it is.",
+                hint: "The appointment is at 3:30. Form positive: 'Yes, it is.'"
+            },
+            {
+                // Class Schedule
+                title: "English Class",
+                timeText: "8:30 A.M.",
+                dayText: "Mon-Fri",
+                category: "Room 402",
+                bgGradient: "bg-sky-100 border-sky-300",
+                titleColor: "text-sky-900",
+                meta: "Schedule:",
+                question: "Is the class at 8:00?",
+                correctSequence: ["No,", "it", "isn't."],
+                pool: [
+                    { text: "No,", type: "correct" },
+                    { text: "it", type: "correct" },
+                    { text: "isn't.", type: "correct" },
+                    { text: "Yes,", type: "trap" },
+                    { text: "is.", type: "trap" }
+                ],
+                spokenCorrect: "No, it isn't. It's at 8:30 a.m.",
+                hint: "The class is at 8:30. Form negative: 'No, it isn't.'"
+            }
+        ];
+
+        let currentIndex = 0;
+        let assembledSequence = [];
+        let isAnimating = false;
+
+        // DOM Elements
+        const ticketCard = document.getElementById('ticket-card');
+        const ticketCategory = document.getElementById('ticket-category');
+        const ticketMeta = document.getElementById('ticket-meta');
+        const ticketTitle = document.getElementById('ticket-title');
+        const ticketTime = document.getElementById('ticket-time');
+        const ticketDay = document.getElementById('ticket-day');
+        
+        const questionText = document.getElementById('question-text');
+        const btnReplay = document.getElementById('btn-replay');
+        const btnReset = document.getElementById('btn-reset');
+        const assemblyContainer = document.getElementById('assembly-container');
+        const wordPool = document.getElementById('word-pool');
+        const progressTracker = document.getElementById('progress-tracker');
+        const instructionHint = document.getElementById('instruction-hint');
+        const particlesLayer = document.getElementById('particles-layer');
+
+        const startOverlay = document.getElementById('start-overlay');
+        const btnStart = document.getElementById('btn-start');
+        const endModal = document.getElementById('end-modal');
+
+        // Web Audio Context & TTS Synthesizer
+        let audioCtx = null;
+        const synth = window.speechSynthesis;
+        let instructorVoice = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        // --- Sound Effects Synthesizers ---
+        function playScribbleSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            // Fast physical typewriter clack
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.05);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.4, audioCtx.currentTime + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.08);
+        }
+
+        function playZapSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1000, audioCtx.currentTime + 0.15);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.4, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.2);
+        }
+
+        function playErrorSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(90, audioCtx.currentTime + 0.25);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.35, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.25);
+        }
+
+        function playWinArpeggio() {
+            initAudio();
+            const notes = [523.25, 659.25, 783.99, 1046.50]; // C Major
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'triangle';
+                osc.frequency.value = freq;
+                
+                const startTime = audioCtx.currentTime + (i * 0.1);
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(0.3, startTime + 0.05);
+                gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.4);
+                
+                osc.start(startTime);
+                osc.stop(startTime + 0.4);
+            });
+        }
+
+        // --- TTS Voice Setup ---
+        function setupVoice() {
+            const voices = synth.getVoices();
+            instructorVoice = voices.find(v => v.lang.startsWith('en-US') && v.name.includes('Google')) || voices.find(v => v.lang.startsWith('en'));
+        }
+        if (speechSynthesis.onvoiceschanged !== undefined) {
+            speechSynthesis.onvoiceschanged = setupVoice;
+        }
+
+        // --- Core Loops ---
+
+        function initGame() {
+            // Shuffle
+            snapperLevels.sort(() => Math.random() - 0.5);
+
+            btnStart.addEventListener('click', () => {
+                initAudio();
+                startOverlay.classList.add('hidden');
+                
+                // Initialize TTS placeholder
+                let dummy = new SpeechSynthesisUtterance('');
+                synth.speak(dummy);
+                
+                loadLevel(currentIndex);
+            });
+
+            btnReplay.addEventListener('click', playQuestionAudio);
+            btnReset.addEventListener('click', wipeSequence);
+        }
+
+        function loadLevel(index) {
+            if (index >= snapperLevels.length) {
+                showEndScreen();
+                return;
+            }
+
+            const data = snapperLevels[index];
+            isAnimating = false;
+            assembledSequence = [];
+
+            // Reset HUD
+            progressTracker.innerText = `TICKET ${index + 1}/${snapperLevels.length}`;
+            instructionHint.innerText = "Tap words in grammatical order";
+            instructionHint.classList.replace('text-red-400', 'text-slate-500');
+
+            // Set Ticket Visuals
+            ticketCard.className = `ticket-card rounded-2xl w-full max-w-xs flex flex-col p-4 relative h-32 sm:h-36 justify-center ${data.bgGradient}`;
+            ticketTitle.className = `font-display font-black text-lg sm:text-xl tracking-tight leading-tight ${data.titleColor}`;
+            
+            ticketCategory.innerText = data.category;
+            ticketMeta.innerText = data.meta;
+            ticketTitle.innerText = data.title;
+            ticketTime.innerText = data.timeText;
+            ticketDay.innerText = data.dayText;
+
+            // Reset Dialogue
+            questionText.innerText = `"${data.question}"`;
+
+            // Reset Assembly Slots
+            assemblyContainer.innerHTML = '';
+            assemblyContainer.className = 'bg-slate-950/60 border-2 border-slate-800 rounded-2xl p-4 flex flex-wrap gap-1.5 items-center justify-center min-h-[64px] transition-colors duration-300';
+            data.correctSequence.forEach((_, i) => {
+                const slot = document.createElement('div');
+                slot.className = 'target-slot active-slot';
+                slot.id = `slot-${i}`;
+                assemblyContainer.appendChild(slot);
+            });
+
+            // Populate word pool (Shuffle)
+            wordPool.innerHTML = '';
+            const shuffledPool = [...data.pool].sort(() => Math.random() - 0.5);
+            shuffledPool.forEach((item, i) => {
+                const btn = document.createElement('button');
+                btn.className = 'snap-block rounded-xl px-4 py-2.5 text-base font-bold';
+                btn.innerText = item.text;
+                btn.dataset.id = `block-${i}`;
+                btn.dataset.text = item.text;
+                btn.dataset.type = item.type;
+
+                btn.addEventListener('click', () => handleBlockTap(btn, item.text));
+                wordPool.appendChild(btn);
+            });
+
+            highlightActiveSlot();
+            setTimeout(playQuestionAudio, 650);
+        }
+
+        function highlightActiveSlot() {
+            document.querySelectorAll('.target-slot').forEach(s => s.classList.remove('active-slot'));
+            
+            const nextSlotIndex = assembledSequence.length;
+            if (nextSlotIndex < snapperLevels[currentIndex].correctSequence.length) {
+                const nextSlot = document.getElementById(`slot-${nextSlotIndex}`);
+                if (nextSlot) nextSlot.classList.add('active-slot');
+            }
+        }
+
+        function playQuestionAudio() {
+            if (synth.speaking || isAnimating) return;
+            initAudio();
+
+            const data = snapperLevels[currentIndex];
+            const utterance = new SpeechSynthesisUtterance(data.question);
+            if (instructorVoice) utterance.voice = instructorVoice;
+            utterance.rate = 0.95;
+
+            synth.speak(utterance);
+        }
+
+        function playSpokenCorrect(text) {
+            initAudio();
+            if (synth.speaking) synth.cancel();
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            if (instructorVoice) utterance.voice = instructorVoice;
+            utterance.rate = 0.9; // Read clearly and slowly for low-beginners
+
+            synth.speak(utterance);
+        }
+
+        // --- Interaction Flow ---
+
+        function handleBlockTap(btn, text) {
+            if (isAnimating) return;
+            initAudio();
+            playScribbleSound();
+
+            btn.style.visibility = 'hidden'; // Hide original in pool
+
+            const data = snapperLevels[currentIndex];
+            const activeSlotIndex = assembledSequence.length;
+
+            // Trigger flying clone trajectory
+            const btnRect = btn.getBoundingClientRect();
+            const slot = document.getElementById(`slot-${activeSlotIndex}`);
+            const slotRect = slot.getBoundingClientRect();
+
+            const clone = document.createElement('div');
+            clone.className = 'flying-block';
+            clone.innerText = text;
+            clone.style.left = `${btnRect.left}px`;
+            clone.style.top = `${btnRect.top}px`;
+            clone.style.width = `${btnRect.width}px`;
+            clone.style.height = `${btnRect.height}px`;
+
+            document.body.appendChild(clone);
+            void clone.offsetWidth; // reflow
+
+            // Travel coordinates to target slot
+            clone.style.left = `${slotRect.left}px`;
+            clone.style.top = `${slotRect.top}px`;
+            clone.style.width = `${slotRect.width}px`;
+            clone.style.height = `${slotRect.height}px`;
+            clone.style.transform = 'scale(0.85)';
+
+            setTimeout(() => {
+                clone.remove();
+                
+                // Finalize snap inside active slot
+                slot.innerHTML = `<div class="snap-block block-snapped rounded-lg px-3 py-1 text-sm font-bold w-full text-center" data-source-id="${btn.dataset.id}">${text}</div>`;
+                slot.classList.remove('active-slot');
+
+                assembledSequence.push(text);
+                
+                // Continuous validation check
+                checkSequenceIntegrity();
+
+            }, 400); // travel duration
+        }
+
+        function wipeSequence() {
+            if (isAnimating) return;
+            initAudio();
+            playScribbleSound();
+
+            assembledSequence = [];
+            
+            // Re-render empty slots
+            const data = snapperLevels[currentIndex];
+            assemblyContainer.innerHTML = '';
+            data.correctSequence.forEach((_, i) => {
+                const slot = document.createElement('div');
+                slot.className = 'target-slot';
+                slot.id = `slot-${i}`;
+                assemblyContainer.appendChild(slot);
+            });
+
+            // Restore all hidden buttons in the pool
+            document.querySelectorAll('.snap-block').forEach(btn => {
+                btn.style.visibility = 'visible';
+            });
+
+            highlightActiveSlot();
+            instructionHint.innerText = "Words wiped. Start again.";
+            instructionHint.classList.replace('text-red-400', 'text-slate-500');
+        }
+
+        function checkSequenceIntegrity() {
+            const data = snapperLevels[currentIndex];
+            const length = assembledSequence.length;
+
+            let isCorrectSoFar = true;
+            for (let i = 0; i < length; i++) {
+                if (assembledSequence[i] !== data.correctSequence[i]) {
+                    isCorrectSoFar = false;
+                    break;
+                }
+            }
+
+            if (!isCorrectSoFar) {
+                handleError();
+            } else if (length === data.correctSequence.length) {
+                handleSuccess();
+            } else {
+                highlightActiveSlot();
+            }
+        }
+
+        function handleSuccess() {
+            isAnimating = true;
+            playZapSound();
+            createBurst();
+
+            const data = snapperLevels[currentIndex];
+
+            // Turn the whole assembly panel green
+            assemblyContainer.className = 'bg-slate-950/60 border-2 border-slate-800 rounded-2xl p-4 flex flex-wrap gap-1.5 items-center justify-center min-h-[64px] transition-colors duration-300 assembly-correct';
+
+            // Clean slot dashed borders
+            document.querySelectorAll('.target-slot').forEach(slot => {
+                slot.className = 'target-slot border-transparent bg-transparent';
+            });
+
+            // Read the completed answer phonetically
+            setTimeout(() => {
+                playSpokenCorrect(data.spokenCorrect);
+                
+                setTimeout(() => {
+                    currentIndex++;
+                    loadLevel(currentIndex);
+                }, 2200); // Allow time for full spoken transcription
+
+            }, 450); // wait for initial zap/particles
+        }
+
+        function handleError() {
+            isAnimating = true;
+            playErrorSound();
+
+            const activeSlotIndex = assembledSequence.length - 1;
+            const activeSlot = document.getElementById(`slot-${activeSlotIndex}`);
+            
+            assemblyContainer.className = 'bg-slate-950/60 border-2 border-slate-800 rounded-2xl p-4 flex flex-wrap gap-1.5 items-center justify-center min-h-[64px] transition-colors duration-300 shake-error';
+            
+            const data = snapperLevels[currentIndex];
+            instructionHint.innerText = `Error: ${data.hint}`;
+            instructionHint.classList.replace('text-slate-500', 'text-red-400');
+
+            setTimeout(() => {
+                wipeSequence();
+                isAnimating = false;
+            }, 1200); // Wait for error observation before reset
+        }
+
+        function createBurst() {
+            const containerRect = assemblyContainer.getBoundingClientRect();
+            const cx = containerRect.left + containerRect.width / 2;
+            const cy = containerRect.top + containerRect.height / 2;
+
+            for (let i = 0; i < 15; i++) {
+                const spark = document.createElement('div');
+                spark.className = 'spark';
+                spark.style.left = `${cx}px`;
+                spark.style.top = `${cy}px`;
+                
+                const angle = Math.random() * Math.PI * 2;
+                const distance = 40 + Math.random() * 80;
+                const tx = Math.cos(angle) * distance;
+                const ty = Math.sin(angle) * distance;
+                
+                spark.style.setProperty('--tx', `${tx}px`);
+                spark.style.setProperty('--ty', `${ty}px`);
+                
+                spark.style.animation = `burst 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards`;
+                
+                particlesLayer.appendChild(spark);
+                setTimeout(() => spark.remove(), 600);
+            }
+        }
+
+        function showEndScreen() {
+            playWinArpeggio();
+            const modal = document.getElementById('end-modal');
+            const content = document.getElementById('modal-content');
+            
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            
+            setTimeout(() => {
+                content.classList.remove('scale-95');
+                content.classList.add('scale-100');
+            }, 50);
+        }
+
+        // Boot
+        window.onload = initGame;
+
+    </script>
+</body>
+</html>
